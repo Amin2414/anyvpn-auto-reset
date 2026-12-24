@@ -141,6 +141,11 @@ Get-ScheduledTask -TaskName AnyVpnAutoReset | Get-ScheduledTaskInfo
 Stop-ScheduledTask -TaskName AnyVpnAutoReset   # və ya tray → Çıxış
 ```
 
+Qeyd: task setup tərəfindən admin hüququ ilə yaradıldığı üçün `Start-ScheduledTask` /
+`Stop-ScheduledTask` adi (admin olmayan) PowerShell-də `Access is denied` verə bilər; bu əmrləri
+**admin PowerShell**-də işlədin. Adi istifadəçi üçün əsas idarəetmə yolu tray menyusudur
+(`Çıxış`) və proqramı əl ilə başlamaq üçün Start menyu qısayoludur.
+
 ## Layihə strukturu
 
 ```
