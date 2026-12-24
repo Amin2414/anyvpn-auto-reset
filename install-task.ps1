@@ -1,7 +1,10 @@
-# AnyVpnAutoReset üçün Task Scheduler qurulumu:
-# - "Any VPN" uğurla qoşulanda (RasClient Event ID 20225) exe işə düşür.
+# AnyVpnAutoReset üçün Task Scheduler qurulumu (dev aləti, cari istifadəçi):
+# - "Any VPN" qoşulanda (RasClient Event ID 20225) exe işə düşür.
+# - Task yenidən qeydiyyatdan keçəndə (RegistrationTrigger) exe dərhal işə düşür.
 # - Exe özü bağlantı kəsiləndə / Any VPN bağlananda dayanır.
 # - Köhnə logon avtostart (HKCU Run) silinir.
+# Qeyd: setup-də task BUILTIN\Users qrupu üçün qeydiyyatdan keçir; bu skript
+# yalnız lokal test üçün task-ı cari istifadəçiyə bağlayır.
 
 $ErrorActionPreference = 'Stop'
 
@@ -17,7 +20,7 @@ $user = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
 $subscription = @'
 <QueryList>
   <Query Id="0" Path="Application">
-    <Select Path="Application">*[System[Provider[@Name='RasClient'] and (EventID=20225)]] and *[EventData[Data='Any VPN']]</Select>
+    <Select Path="Application">*[System[Provider[@Name='RasClient'] and (EventID=20225)]]</Select>
   </Query>
 </QueryList>
 '@
@@ -34,6 +37,9 @@ $xml = @"
     <Description>Starts AnyVpnAutoReset.exe automatically when Any VPN connects; exits when disconnected or closed.</Description>
   </RegistrationInfo>
   <Triggers>
+    <RegistrationTrigger>
+      <Enabled>true</Enabled>
+    </RegistrationTrigger>
     <EventTrigger>
       <Enabled>true</Enabled>
       <Subscription>$subEsc</Subscription>

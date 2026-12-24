@@ -22,7 +22,7 @@ use pusa::core;
 use pusa::setup::{self, SetupOptions, Shortcut};
 
 const APP_NAME: &str = "Any VPN Auto Reset";
-const VERSION: &str = "1.1.0";
+const VERSION: &str = "1.2.0";
 const EXE_NAME: &str = "AnyVpnAutoReset.exe";
 const ICON_NAME: &str = "AnyVpnAutoReset.ico";
 const TASK_NAME: &str = "AnyVpnAutoReset";
@@ -57,8 +57,24 @@ fn task_xml(default_install_dir: &str) -> String {
         EXE_NAME
     );
     let subscription = "&lt;QueryList&gt;&lt;Query Id=\"0\" Path=\"Application\"&gt;\
-&lt;Select Path=\"Application\"&gt;*[System[Provider[@Name='RasClient'] and (EventID=20225)]] and *[EventData[Data='Any VPN']]&lt;/Select&gt;\
+&lt;Select Path=\"Application\"&gt;*[System[Provider[@Name='RasClient'] and (EventID=20225)]]&lt;/Select&gt;\
 &lt;/Query&gt;&lt;/QueryList&gt;";
+    // Triggers:
+    // - RegistrationTrigger: when the setup (re)registers the task, start the
+    //   app right away. This covers installing while Any VPN is already
+    //   connected (no new 20225 event would fire otherwise).
+    // - EventTrigger: RasClient EventID 20225 in the Application log. The name
+    //   is NOT filtered in XPath on purpose; the app itself verifies whether
+    //   Any VPN is the active connection, so a connection-name/localization
+    //   difference on another PC cannot stop the trigger from firing.
+    //
+    // Principal: BUILTIN\Users group (S-1-5-32-545) with InteractiveToken
+    // semantics (LogonType is implied by GroupId; specifying InteractiveToken
+    // next to GroupId is rejected by Task Scheduler). The task therefore runs
+    // in the session of whichever user is logged on, no matter which account
+    // approved the UAC prompt during setup. PUSA's RegisterTask inherits the
+    // group principal from the XML.
+    //
     // Task Scheduler's RegisterTask gets this XML as a BSTR (UTF-16). A
     // declaration of encoding="UTF-8" makes COM reject it with "unable to
     // switch the encoding", so keep encoding="UTF-16" even though the staged
@@ -67,9 +83,12 @@ fn task_xml(default_install_dir: &str) -> String {
         r#"<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo>
-    <Description>Starts AnyVpnAutoReset.exe when Any VPN connects; the app exits when the VPN disconnects or closes.</Description>
+    <Description>Starts AnyVpnAutoReset.exe when Any VPN connects or right after installation; the app exits when the VPN disconnects or closes.</Description>
   </RegistrationInfo>
   <Triggers>
+    <RegistrationTrigger>
+      <Enabled>true</Enabled>
+    </RegistrationTrigger>
     <EventTrigger>
       <Enabled>true</Enabled>
       <Subscription>{subscription}</Subscription>
@@ -77,7 +96,7 @@ fn task_xml(default_install_dir: &str) -> String {
   </Triggers>
   <Principals>
     <Principal id="Author">
-      <LogonType>InteractiveToken</LogonType>
+      <GroupId>S-1-5-32-545</GroupId>
       <RunLevel>LeastPrivilege</RunLevel>
     </Principal>
   </Principals>
@@ -160,19 +179,23 @@ fn run(root: &Path, src: &Path, out: &Path) -> Result<(), String> {
     let readme = "\
 Any VPN Auto Reset\r\n\
 ==================\r\n\r\n\
-Any VPN (Microsoft Store) t\u{0259}tbiqind\u{0259}ki \"0:xx left - click to reset\" d\u{00FC}ym\u{0259}sini\r\n\
-avtomatik basan tray proqram\u{0131}. Yaln\u{0131}z VPN ba\u{011F}lant\u{0131}s\u{0131} aktiv olanda i\u{015F}l\u{0259}yir.\r\n\r\n\
-Nec\u{0259} i\u{015F}l\u{0259}yir?\r\n\
-- \"Any VPN\" u\u{011F}urla qo\u{015F}ulanda (RasClient Event ID 20225) Windows Task Scheduler\r\n\
-  \"AnyVpnAutoReset\" task-\u{0131} proqram\u{0131} avtomatik ba\u{015F}lad\u{0131}r.\r\n\
-- Proqram say\u{011F}ac\u{0131} 20 saniy\u{0259}y\u{0259} d\u{00FC}\u{015F}\u{0259}nd\u{0259} reset d\u{00FC}ym\u{0259}sini \u{00F6}z\u{00FC} bas\u{0131}r.\r\n\
-- VPN ba\u{011F}lant\u{0131}s\u{0131} k\u{0259}sil\u{0259}nd\u{0259} v\u{0259} ya Any VPN ba\u{011F}lananda proqram ~10 saniy\u{0259} sonra \u{00F6}z\u{00FC} \u{00E7}\u{0131}x\u{0131}r.\r\n\r\n\
-Qura\u{015F}d\u{0131}rmadan sonra\r\n\
-- \u{018F}g\u{0259}r Any VPN art\u{0131}q qo\u{015F}uludursa, proqram\u{0131}n d\u{0259}rhal i\u{015F}\u{0259} d\u{00FC}\u{015F}m\u{0259}si \u{00FC}\u{00E7}\u{00FC}n VPN ba\u{011F}lant\u{0131}s\u{0131}n\u{0131} bir d\u{0259}f\u{0259} k\u{0259}sib yenid\u{0259}n qo\u{015F}un\r\n\
-  v\u{0259} ya Start menyusundan \"Any VPN Auto Reset\" q\u{0131}sayolunu a\u{00E7}\u{0131}n.\r\n\
+Any VPN (Microsoft Store) tətbiqindəki \"0:xx left - click to reset\" düyməsini\r\n\
+avtomatik basan tray proqramı. Yalnız VPN bağlantısı aktiv olanda işləyir.\r\n\r\n\
+Necə işləyir?\r\n\
+- \"Any VPN\" uğurla qoşulanda (RasClient Event ID 20225) Windows Task Scheduler\r\n\
+  \"AnyVpnAutoReset\" task-ı proqramı avtomatik başladır.\r\n\
+- Setup task-ı qeydiyyatdan keçirən kimi proqramı işə salır; ona görə Any VPN\r\n\
+  qurasdırma zamanı artıq qoşulubsa, proqram dərhal işləməyə başlayır.\r\n\
+- Proqram sayğacı 20 saniyəyə düşəndə reset düyməsini özü basır.\r\n\
+- VPN bağlantısı kəsiləndə və ya Any VPN bağlananda proqram ~10 saniyə sonra özü çıxır.\r\n\
+- Task bütün istifadəçilər üçün (BUILTIN\\Users) qeydiyyatdan keçir; hansı hesab\r\n\
+  UAC-u təsdiqlədiyindən asılı olmayaraq işləyir.\r\n\r\n\
+Qurasdırmadan sonra\r\n\
+- Əgər proqram dərhal işə düşmədisə, Any VPN bağlantısını bir dəfə kəsib yenidən qoşun\r\n\
+  və ya Start menyusundan \"Any VPN Auto Reset\" qısayolunu açın.\r\n\
 - Jurnal: %LOCALAPPDATA%\\AnyVpnAutoReset\\auto-reset.log\r\n\
-- Silm\u{0259}k \u{00FC}\u{00E7}\u{00FC}n: Windows Settings > Apps > Installed apps > Any VPN Auto Reset > Uninstall.\r\n\
-  Uninstall h\u{0259}m proqram\u{0131}, h\u{0259}m Start menyu q\u{0131}sayolunu, h\u{0259}m d\u{0259} \"AnyVpnAutoReset\" task-\u{0131}n\u{0131} silir.\r\n";
+- Silmək üçün: Windows Settings > Apps > Installed apps > Any VPN Auto Reset > Uninstall.\r\n\
+  Uninstall həm proqramı, həm Start menyu qısayolunu, həm də \"AnyVpnAutoReset\" task-ını silir.\r\n";
     fs::write(payload.join("README.txt"), readme)
         .map_err(|e| format!("cannot write payload README: {e}"))?;
 

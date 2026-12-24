@@ -25,7 +25,7 @@ $refs = @(
 $windowsBase = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\WPF\WindowsBase.dll'
 if (Test-Path $windowsBase) { $refs += $windowsBase }
 
-$argsList = @('/nologo', '/target:winexe', '/optimize+', '/platform:anycpu', "/out:$out")
+$argsList = @('/nologo', '/target:winexe', '/optimize+', '/platform:anycpu', '/codepage:65001', "/out:$out")
 foreach ($r in $refs) {
     $argsList += "/r:$r"
 }
